@@ -3,7 +3,7 @@ export const seedEvents = [
     title: "Ağ Güvenliğine Giriş",
     category: "Seminer",
     capacity: 60,
-    date: "2026-11-20",
+    date: "15-10-2026",
     time: "14:00",
     location: "Mühendislik Fakültesi D-201",
     description:
@@ -13,7 +13,7 @@ export const seedEvents = [
     title: "Linux Komut Satırı Atölyesi",
     category: "Atölye",
     capacity: 30,
-    date: "2026-11-24",
+    date: "05-11-2026",
     time: "13:30",
     location: "Bilgisayar Laboratuvarı 2",
     description:
@@ -23,7 +23,7 @@ export const seedEvents = [
     title: "Python ile Ağ Otomasyonu",
     category: "Atölye",
     capacity: 25,
-    date: "2026-11-28",
+    date: "08-12-2026",
     time: "15:00",
     location: "Teknoloji Merkezi 104",
     description:
@@ -33,7 +33,7 @@ export const seedEvents = [
     title: "Siber Güvenlik Kariyer Sohbeti",
     category: "Söyleşi",
     capacity: 80,
-    date: "2026-12-02",
+    date: "10-12-2026",
     time: "16:00",
     location: "Konferans Salonu",
     description:
@@ -43,7 +43,7 @@ export const seedEvents = [
     title: "Git ve GitHub Uygulamaları",
     category: "Seminer",
     capacity: 40,
-    date: "2026-12-05",
+    date: "15-12-2026",
     time: "11:00",
     location: "Mühendislik Fakültesi B-105",
     description:
@@ -53,7 +53,7 @@ export const seedEvents = [
     title: "Mikrodenetleyicilerle Proje Geliştirme",
     category: "Seminer",
     capacity: 50,
-    date: "2026-12-10",
+    date: "17-12-2026",
     time: "14:30",
     location: "Elektronik Laboratuvarı",
     description:

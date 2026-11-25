@@ -1,8 +1,8 @@
-# Sprint 8 Backend — MongoDB ve Mongoose
+# Sprint 9 Backend — Tam CRUD, PATCH, DELETE ve Sorgular
 
 Öğrenci No: **2416501039**
 
-Sprint 8'de Sprint 7 REST adresleri korunmuş, etkinlik verileri RAM dizisi yerine MongoDB'de kalıcı hale getirilmiştir.
+Sprint 9, Sprint 8'deki MongoDB/Mongoose backend'ini genişletir. Etkinlikler artık güncellenebilir, silinebilir, başlıkta aranabilir ve yaklaşan etkinlikler ayrı listelenebilir.
 
 ## Kurulum
 
@@ -11,24 +11,22 @@ cd backend
 npm install
 ```
 
-MongoDB Atlas bağlantı adresini yalnızca kendi `backend/.env` dosyana yaz:
+Gerçek MongoDB Atlas bağlantı adresi yalnızca `backend/.env` dosyasında tutulmalıdır. GitHub'a gerçek Atlas adresi veya parola gönderilmez.
+
+`.env.example` örneği:
 
 ```env
 PORT=3000
-MONGODB_URI=mongodb+srv://KULLANICI:SIFRE@CLUSTER_ADRESI/kampus
+MONGODB_URI=mongodb://127.0.0.1:27017/kampus
 ```
 
-> Gerçek Atlas adresi, kullanıcı adı veya şifre GitHub'a, README'ye, `.env.example`a, Postman collection'a veya ekran görüntüsüne yazılmaz.
-
 ## Seed
-
-Veritabanını 6 örnek etkinlikle doldur:
 
 ```bash
 npm run seed
 ```
 
-Seed her çalıştığında önce `events` koleksiyonunu temizler, sonra aynı 6 kaydı ekler. Bu nedenle iki kez çalıştırınca da kayıt sayısı 6 kalır.
+Seed her çalıştırmada koleksiyonu temizler ve 6 etkinlik ekler. Sprint 9 gereği en az iki etkinlik geçmiş tarihlidir. Tarihler API tarafında **GG-AA-YYYY** biçimindedir.
 
 ## Çalıştırma
 
@@ -36,51 +34,164 @@ Seed her çalıştığında önce `events` koleksiyonunu temizler, sonra aynı 6
 npm run dev
 ```
 
-Sunucu:
+Sunucu varsayılan olarak `http://localhost:3000` adresinde çalışır.
 
-```text
-http://localhost:3000
-```
-
-## Endpointler
+## REST sözleşmesi
 
 | Method | Endpoint | Başarılı | Hata |
 |---|---|---:|---:|
 | GET | `/health` | 200 | — |
-| GET | `/events` | 200 | — |
+| GET | `/events?search=&category=` | 200 | — |
+| GET | `/events/upcoming` | 200, tarihe göre sıralı | — |
 | GET | `/events/:id` | 200 | 404 |
 | POST | `/events` | 201 | 400 |
+| PATCH | `/events/:id` | 200, güncel kayıt | 400, 404 |
+| DELETE | `/events/:id` | 204, gövde yok | 404 |
 
-`GET /events?category=Atölye` ile kategori filtresi kullanılabilir.
+Hata yanıtı biçimi:
 
-## MongoDB / Mongoose
-
-- Bağlantı: `src/config/database.js`
-- Model: `src/models/event-model.js`
-- Seed verisi: `src/data/seed-events.js`
-- Seed scripti: `src/seed.js`
-- Controller: `src/controllers/event-controller.js`
-
-Modelde `required`, `trim`, `minlength`, `maxlength`, `enum`, `min`, `default` ve `timestamps` kuralları kullanılmaktadır.
-
-## Postman
-
-6 istek:
-
-```text
-requests/kampus-api.json
+```json
+{
+  "error": {
+    "message": "..."
+  }
+}
 ```
 
-Sprint 8'de `_id` MongoDB tarafından üretildiği için tek etkinlik isteği `event-2` kullanmaz. Collection, `GET /events` yanıtındaki ilk gerçek `_id` değerini otomatik olarak `eventId` değişkenine kaydeder.
+Geçersiz veya bulunamayan etkinlik kimliği her yerde **404** döner.
 
-## Kalıcılık testi
+## Tarih biçimi
 
-1. `npm run seed`
-2. `npm run dev`
-3. `POST /events` ile yeni kayıt ekle → 201
-4. `GET /events` → 7 kayıt
-5. Sunucuyu `Ctrl+C` ile kapat
-6. Tekrar `npm run dev`
-7. `GET /events` → eklenen kayıt hâlâ vardır
+API giriş ve çıkışlarında tarih:
 
-Bu davranış Sprint 8'in kalıcılık şartını doğrular.
+```text
+GG-AA-YYYY
+```
+
+Örnek:
+
+```text
+15-10-2026
+```
+
+MongoDB'de tarih gerçek `Date` olarak saklanır. `src/utils/date.js` içindeki `parseDate`, `formatDate` ve `todayStart` yardımcıları API biçimi ile veritabanı biçimini birbirine dönüştürür.
+
+Yanlış biçimli veya gerçek olmayan tarih (`2026-12-20`, `31-02-2026`) 400 döner.
+
+## GET /events — arama ve filtre
+
+Örnekler:
+
+```text
+GET /events
+GET /events?category=Atölye
+GET /events?search=atölye
+GET /events?search=sprint&category=Atölye
+```
+
+`search`, yalnızca `title` alanında büyük/küçük harf duyarsız regex araması yapar. Regex özel karakterleri güvenli biçimde kaçırılır.
+
+## GET /events/upcoming
+
+Bugünün başlangıcından itibaren etkinlikleri getirir:
+
+```text
+GET /events/upcoming
+```
+
+Sonuçlar önce `date`, aynı tarihte ise `time` alanına göre artan sıralanır. Seed'deki geçmiş tarihli kayıtlar bu listede görünmez.
+
+## PATCH /events/:id
+
+PATCH yalnızca gönderilen alanları değiştirir.
+
+Örnek:
+
+```json
+{
+  "capacity": 55
+}
+```
+
+`returnDocument: "after"` sayesinde yanıt güncellenmiş kaydı döndürür. `runValidators: true` sayesinde schema kuralları güncellemede de çalışır.
+
+Boş gövde 400 döner:
+
+```json
+{
+  "error": {
+    "message": "Body is empty"
+  }
+}
+```
+
+Şu alanlar PATCH ile değiştirilemez:
+
+```text
+_id, createdAt, updatedAt, __v
+```
+
+## DELETE /events/:id
+
+Başarılı silme:
+
+```text
+204 No Content
+```
+
+204 yanıtında gövde yoktur. Aynı kayıt tekrar silinirse veya id bulunamazsa 404 döner.
+
+## Dosya yapısı
+
+```text
+backend/
+  src/
+    config/database.js
+    controllers/event-controller.js
+    data/seed-events.js
+    models/event-model.js
+    routes/event-routes.js
+    utils/date.js
+    app.js
+    seed.js
+    server.js
+  requests/
+    kampus-api.json
+    run-results.json   # Runner'dan gerçek çalıştırma sonucu olarak oluşturulur
+  .env.example
+  .gitignore
+  package.json
+  README.md
+```
+
+## Postman / Newman kontrolü
+
+Bu projedeki `requests/kampus-api.json` slaytlardaki 18 istek / 45 test akışını yerelde kontrol etmek için hazırlanmıştır.
+
+Dersin verdiği collection her zaman son kontroldür. Postman'da URL ile içe aktar veya terminalde:
+
+```bash
+newman run https://webdersi.vercel.app/test.json
+```
+
+Beklenen sonuç:
+
+```text
+18 istek
+45 test
+0 hata
+```
+
+Postman Collection Runner sonucu **Export Results** ile `backend/requests/run-results.json` olarak kaydedilmelidir. Bu dosya gerçek çalıştırma sonucu olmalı; örnek/uydurma sonuç kullanılmamalıdır.
+
+## GitHub güvenliği
+
+GitHub'da bulunmaması gerekenler:
+
+```text
+.env
+node_modules/
+gerçek Atlas bağlantı adresi veya parola
+```
+
+`.env.example` repoda bulunmalıdır.
