@@ -1,54 +1,38 @@
-# Sprint 9 Backend — Tam CRUD, PATCH, DELETE ve Sorgular
+# Kampüs Etkinlik API — Sprint 10
 
-Öğrenci No: **2416501039**
-
-Sprint 9, Sprint 8'deki MongoDB/Mongoose backend'ini genişletir. Etkinlikler artık güncellenebilir, silinebilir, başlıkta aranabilir ve yaklaşan etkinlikler ayrı listelenebilir.
+Sprint 10 ile API'ye kullanıcı kaydı, giriş, JWT kimlik doğrulama ve etkinlik sahipliği eklendi. Sprint 9'daki GET, arama, filtre ve upcoming uçları korunur.
 
 ## Kurulum
 
 ```bash
-cd backend
 npm install
 ```
 
-Gerçek MongoDB Atlas bağlantı adresi yalnızca `backend/.env` dosyasında tutulmalıdır. GitHub'a gerçek Atlas adresi veya parola gönderilmez.
+Gerçek değerler sadece `backend/.env` dosyasında tutulur. `.env` Git'e gönderilmez.
 
-`.env.example` örneği:
+`.env.example` alanları:
 
-```env
+```text
 PORT=3000
 MONGODB_URI=mongodb://127.0.0.1:27017/kampus
+JWT_SECRET=replace-with-a-long-random-secret
+JWT_EXPIRES_IN=1h
 ```
 
-## Seed
-
-```bash
-npm run seed
-```
-
-Seed her çalıştırmada koleksiyonu temizler ve 6 etkinlik ekler. Sprint 9 gereği en az iki etkinlik geçmiş tarihlidir. Tarihler API tarafında **GG-AA-YYYY** biçimindedir.
+Gerçek `JWT_SECRET` uzun ve rastgele olmalıdır. Kodda secret için yedek/fallback değer yoktur.
 
 ## Çalıştırma
 
 ```bash
+npm run seed
 npm run dev
 ```
 
-Sunucu varsayılan olarak `http://localhost:3000` adresinde çalışır.
+Seed her çalıştığında kullanıcıları ve etkinlikleri temizler, bcrypt ile hash'lenmiş parolaya sahip bir seed kullanıcısı oluşturur ve 6 etkinliği bu kullanıcıya bağlar.
 
-## REST sözleşmesi
+## Hata biçimi
 
-| Method | Endpoint | Başarılı | Hata |
-|---|---|---:|---:|
-| GET | `/health` | 200 | — |
-| GET | `/events?search=&category=` | 200 | — |
-| GET | `/events/upcoming` | 200, tarihe göre sıralı | — |
-| GET | `/events/:id` | 200 | 404 |
-| POST | `/events` | 201 | 400 |
-| PATCH | `/events/:id` | 200, güncel kayıt | 400, 404 |
-| DELETE | `/events/:id` | 204, gövde yok | 404 |
-
-Hata yanıtı biçimi:
+Tüm hata yanıtları şu biçimdedir:
 
 ```json
 {
@@ -58,88 +42,92 @@ Hata yanıtı biçimi:
 }
 ```
 
-Geçersiz veya bulunamayan etkinlik kimliği her yerde **404** döner.
+## Auth sözleşmesi
 
-## Tarih biçimi
+### POST /auth/register
 
-API giriş ve çıkışlarında tarih:
-
-```text
-GG-AA-YYYY
-```
-
-Örnek:
-
-```text
-15-10-2026
-```
-
-MongoDB'de tarih gerçek `Date` olarak saklanır. `src/utils/date.js` içindeki `parseDate`, `formatDate` ve `todayStart` yardımcıları API biçimi ile veritabanı biçimini birbirine dönüştürür.
-
-Yanlış biçimli veya gerçek olmayan tarih (`2026-12-20`, `31-02-2026`) 400 döner.
-
-## GET /events — arama ve filtre
-
-Örnekler:
-
-```text
-GET /events
-GET /events?category=Atölye
-GET /events?search=atölye
-GET /events?search=sprint&category=Atölye
-```
-
-`search`, yalnızca `title` alanında büyük/küçük harf duyarsız regex araması yapar. Regex özel karakterleri güvenli biçimde kaçırılır.
-
-## GET /events/upcoming
-
-Bugünün başlangıcından itibaren etkinlikleri getirir:
-
-```text
-GET /events/upcoming
-```
-
-Sonuçlar önce `date`, aynı tarihte ise `time` alanına göre artan sıralanır. Seed'deki geçmiş tarihli kayıtlar bu listede görünmez.
-
-## PATCH /events/:id
-
-PATCH yalnızca gönderilen alanları değiştirir.
-
-Örnek:
+İstek:
 
 ```json
 {
-  "capacity": 55
+  "name": "Ayşe",
+  "email": "ayse@ornek.com",
+  "password": "gizli123"
 }
 ```
 
-`returnDocument: "after"` sayesinde yanıt güncellenmiş kaydı döndürür. `runValidators: true` sayesinde schema kuralları güncellemede de çalışır.
+- Başarılı: `201`
+- Eksik alan veya 6 karakterden kısa parola: `400`
+- Aynı e-posta: `409`
+- Yanıtta `passwordHash` bulunmaz.
 
-Boş gövde 400 döner:
+### POST /auth/login
+
+İstek:
 
 ```json
 {
-  "error": {
-    "message": "Body is empty"
+  "email": "ayse@ornek.com",
+  "password": "gizli123"
+}
+```
+
+Başarılı `200` yanıtı:
+
+```json
+{
+  "token": "...",
+  "user": {
+    "_id": "...",
+    "name": "Ayşe",
+    "email": "ayse@ornek.com"
   }
 }
 ```
 
-Şu alanlar PATCH ile değiştirilemez:
+Olmayan kullanıcı ve yanlış parola aynı `401` mesajını döndürür.
 
-```text
-_id, createdAt, updatedAt, __v
-```
+### GET /auth/me
 
-## DELETE /events/:id
+`Authorization: Bearer <token>` ister.
 
-Başarılı silme:
+- Geçerli token: `200`
+- Token yok, bozuk, yanlış secret ile imzalı veya süresi dolmuş: `401`
 
-```text
-204 No Content
-```
+## Event sözleşmesi
 
-204 yanıtında gövde yoktur. Aynı kayıt tekrar silinirse veya id bulunamazsa 404 döner.
+Okuma uçları herkese açıktır:
+
+| Method | Endpoint | Başarılı | Hata |
+|---|---|---:|---:|
+| GET | `/health` | 200 | - |
+| GET | `/events?search=&category=` | 200 | - |
+| GET | `/events/upcoming` | 200 | - |
+| GET | `/events/:id` | 200 | 404 |
+
+Yazma uçları JWT ister:
+
+| Method | Endpoint | Başarılı | Hata |
+|---|---|---:|---:|
+| POST | `/events` | 201 | 400, 401 |
+| PATCH | `/events/:id` | 200 | 400, 401, 403, 404 |
+| DELETE | `/events/:id` | 204 | 401, 403, 404 |
+
+### Sahiplik
+
+Her etkinliğin `owner` alanı vardır ve `User` modeline ObjectId referansıdır. `owner`, POST body'den kabul edilmez; doğrulanmış token'daki kullanıcı kimliği ile sunucu tarafından yazılır.
+
+PATCH ve DELETE sırasında sıra şöyledir:
+
+1. ID geçerli mi / etkinlik var mı? Yoksa `404`.
+2. Etkinliğin `owner` değeri token sahibine ait mi? Değilse `403`.
+3. İşlem uygulanır. PATCH `200`, DELETE `204`.
+
+PATCH ile `_id`, `owner`, `createdAt`, `updatedAt` ve `__v` değiştirilemez.
+
+## Tarih biçimi
+
+API tarihleri `GG-AA-YYYY` biçiminde alır ve döndürür. MongoDB'de gerçek `Date` tutulur.
 
 ## Dosya yapısı
 
@@ -147,51 +135,31 @@ Başarılı silme:
 backend/
   src/
     config/database.js
-    controllers/event-controller.js
-    data/seed-events.js
+    middleware/auth.js
+    models/user-model.js
     models/event-model.js
+    controllers/auth-controller.js
+    controllers/event-controller.js
+    routes/auth-routes.js
     routes/event-routes.js
+    data/seed-events.js
     utils/date.js
     app.js
-    seed.js
     server.js
-  requests/
-    kampus-api.json
-    run-results.json   # Runner'dan gerçek çalıştırma sonucu olarak oluşturulur
+    seed.js
+  requests/kampus-api.json
   .env.example
   .gitignore
   package.json
-  README.md
 ```
 
-## Postman / Newman kontrolü
+## Güvenlik
 
-Bu projedeki `requests/kampus-api.json` slaytlardaki 18 istek / 45 test akışını yerelde kontrol etmek için hazırlanmıştır.
+GitHub'da bulunmamalı:
 
-Dersin verdiği collection her zaman son kontroldür. Postman'da URL ile içe aktar veya terminalde:
+- `.env`
+- `node_modules`
+- gerçek MongoDB Atlas bağlantı adresi/parolası
+- gerçek `JWT_SECRET`
 
-```bash
-newman run https://webdersi.vercel.app/test.json
-```
-
-Beklenen sonuç:
-
-```text
-18 istek
-45 test
-0 hata
-```
-
-Postman Collection Runner sonucu **Export Results** ile `backend/requests/run-results.json` olarak kaydedilmelidir. Bu dosya gerçek çalıştırma sonucu olmalı; örnek/uydurma sonuç kullanılmamalıdır.
-
-## GitHub güvenliği
-
-GitHub'da bulunmaması gerekenler:
-
-```text
-.env
-node_modules/
-gerçek Atlas bağlantı adresi veya parola
-```
-
-`.env.example` repoda bulunmalıdır.
+Kodda `JWT_SECRET` için sabit veya fallback değer kullanılmaz; secret yalnızca `process.env.JWT_SECRET` üzerinden okunur.
